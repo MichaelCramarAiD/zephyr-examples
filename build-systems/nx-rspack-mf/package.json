@@ -10,7 +10,7 @@
   "dependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "6.29.0",
+    "react-router-dom": "6.30.6",
     "tslib": "^2.3.0",
     "zephyr-rspack-plugin": "latest"
   },
@@ -42,8 +42,8 @@
     "eslint-plugin-jsx-a11y": "6.10.1",
     "eslint-plugin-react": "7.35.0",
     "eslint-plugin-react-hooks": "5.0.0",
-    "nx": "22.0.2",
-    "postcss": "8.4.38",
+    "nx": "22.7.10",
+    "postcss": "8.5.23",
     "prettier": "^2.6.2",
     "react-refresh": "~0.14.0",
     "tailwindcss": "3.4.3",

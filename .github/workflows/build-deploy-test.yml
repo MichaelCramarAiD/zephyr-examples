@@ -4,12 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "Deployment environment (dev, staging, prod)"
+        description: "Deployment environment (staging, prod)"
         required: true
         default: "prod"
         type: choice
         options:
-          - dev
           - staging
           - prod
       skip_cache:
@@ -18,9 +17,9 @@ on:
         default: true
         type: boolean
       plugin_version:
-        description: "Zephyr plugin version to upgrade to (default: next)"
+        description: "Zephyr plugin version to upgrade to (default: latest)"
         required: false
-        default: "next"
+        default: "latest"
         type: string
   repository_dispatch:
     types: [build-deploy-test]
@@ -52,22 +51,19 @@ on:
 env:
   NODE_VERSION: "24"
   ZE_FAIL_BUILD: true
-  ZE_SECRET_TOKEN: |
+  ZE_CI_TOKEN: |
     ${{
-      github.event.inputs.environment == 'dev' && secrets.ZE_SECRET_TOKEN_DEV ||
-      github.event.inputs.environment == 'staging' && secrets.ZE_SECRET_TOKEN_STAGING ||
-      secrets.ZE_SECRET_TOKEN_PROD
+      github.event.inputs.environment == 'staging' && secrets.ZE_CI_TOKEN_STG ||
+      secrets.ZE_CI_TOKEN_PROD
     }}
   ZE_API_GATE: |
     ${{
-      github.event.inputs.environment == 'dev' && 'https://zeapi.zephyrcloudapp.dev' ||
       github.event.inputs.environment == 'staging' && 'https://zeapi.zephyrcloudapp.xyz' ||
       'https://zeapi.zephyrcloud.app'
     }}
   ZE_API: |
     ${{
-      github.event.inputs.environment == 'dev' && 'https://api-dev.zephyr-cloud.io' ||
-      github.event.inputs.environment == 'staging' && 'https://zephyr-api-prerelease-1a6b535d0499.herokuapp.com' ||
+      github.event.inputs.environment == 'staging' && 'https://api-stg.zephyr-cloud.io' ||
       'https://api.zephyr-cloud.io'
     }}
   PNPM_INSTALL_FLAGS: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch') && '--config.minimumReleaseAge=0 --no-frozen-lockfile' || '' }}
@@ -108,7 +104,6 @@ jobs:
           pnpm install --prefer-offline ${PNPM_INSTALL_FLAGS}
 
       - name: Upgrade Zephyr plugins
-        if: github.event_name != 'pull_request' && github.event_name != 'push'
         run: |
           cd scripts
           if [ -n "${{ github.event.inputs.plugin_version }}" ]; then
@@ -118,8 +113,8 @@ jobs:
             echo "Upgrading plugins to version: ${{ github.event.client_payload.plugin_version }}"
             pnpm upgrade-plugins --version=${{ github.event.client_payload.plugin_version }}
           else
-            echo "Upgrading plugins to latest (next)"
-            pnpm upgrade-plugins
+            echo "Upgrading plugins to latest"
+            pnpm upgrade-plugins --version=latest
           fi
 
       - name: Install example dependencies
@@ -132,12 +127,14 @@ jobs:
             build-systems/turborepo-rspack-mf
             module-federation/airbnb-clone
             module-federation/react-vite-rspack-webpack
+            module-federation/ssr-runtime-remotes
+            module-federation/tanstack-router-rsbuild
           )
           for example in "${standalone[@]}"; do
             if [ -f "${example}/package.json" ]; then
               echo "Installing dependencies for ${example}"
               cd "$example"
-              pnpm install --prefer-offline ${PNPM_INSTALL_FLAGS}
+              pnpm install --prefer-offline --no-frozen-lockfile --config.minimumReleaseAge=0
               cd "$GITHUB_WORKSPACE"
             fi
           done
@@ -173,7 +170,7 @@ jobs:
           fi
         env:
           NODE_ENV: production
-          ZE_SECRET_TOKEN: ${{ env.ZE_SECRET_TOKEN }}
+          ZE_CI_TOKEN: ${{ env.ZE_CI_TOKEN }}
           ZE_API_GATE: ${{ env.ZE_API_GATE }}
           ZE_API: ${{ env.ZE_API }}
 
@@ -198,6 +195,7 @@ jobs:
           sleep 60
 
       - name: Install Playwright browsers
+        timeout-minutes: 5
         run: |
           cd scripts
           npx playwright install chromium
@@ -208,7 +206,7 @@ jobs:
           pnpm test
         env:
           CI: true
-          ZE_SECRET_TOKEN: ${{ env.ZE_SECRET_TOKEN }}
+          ZE_CI_TOKEN: ${{ env.ZE_CI_TOKEN }}
           ZE_API_GATE: ${{ env.ZE_API_GATE }}
           ZE_API: ${{ env.ZE_API }}
 
